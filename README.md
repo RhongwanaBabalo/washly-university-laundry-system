@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Washly — Smart Laundry Booking & Tracking System
 
 A full-stack web application for managing laundry bookings in university residences. Students can register, book washing machines, track laundry progress in real time, and receive notifications when cycles complete.
@@ -193,3 +194,7 @@ MIT
 Team Washly — MUT Capstone 2025
 # Washly
 # Washly # Washly
+=======
+# washly-university-laundry-system
+University laundry booking system — prevents double-bookings, tracks machine availability, and manages resident sessions. Built with React, Node/Express, Supabase, and Clerk.
+>>>>>>> c5c3525b0e713df6dafbc9d41a130b5d3ba8acc0
