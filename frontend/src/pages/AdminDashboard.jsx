@@ -30,11 +30,7 @@ const B_STATUS = {
 
 const CYCLE_COLORS = { normal: TEAL, delicate: '#8B5CF6', heavy: AMBER }
 
-const LOCATIONS = [
-  'Block A · Ground', 'Block A · Level 1', 'Block A · Level 2',
-  'Block B · Ground', 'Block B · Level 1',
-  'Block C · Ground', 'Block C · Level 1',
-]
+
 
 // ─── Shared sub-components ────────────────────────────────────────────────────
 function DrumIcon({ color = TEAL, spin = false, size = 22 }) {
@@ -80,9 +76,9 @@ function Toast({ message, type = 'success', onDone }) {
 }
 
 // ─── Machine Modal (Add / Edit) ───────────────────────────────────────────────
-const BLANK_MACHINE = { name: '', location: LOCATIONS[0], type: 'washer', status: 'available', cycles: 0 }
+const BLANK_MACHINE = { name: '', location: '', floor: '', status: 'available' }
 
-function MachineModal({ machine, onSave, onClose }) {
+function MachineModal({ machine, onSave, onClose, apiUrl }) {
   const isEdit = !!machine?.id
   const [form, setForm] = useState(machine || BLANK_MACHINE)
   const [errors, setErrors] = useState({})
@@ -97,15 +93,16 @@ function MachineModal({ machine, onSave, onClose }) {
 
   function validate() {
     const e = {}
-    if (!form.name.trim())     e.name     = 'Name is required'
-    if (!form.location.trim()) e.location = 'Location is required'
+    if (!form.name?.trim())     e.name     = 'Name is required'
+    if (!form.location?.trim()) e.location = 'Location is required'
     return e
   }
 
   function handleSave() {
     const e = validate()
     if (Object.keys(e).length) { setErrors(e); return }
-    onSave({ ...form, cycles: Number(form.cycles) || 0 })
+    const locationStr = form.floor ? `${form.location} · ${form.floor}` : form.location
+    onSave({ ...form, location: locationStr })
   }
 
   function handleBackdrop(ev) {
@@ -117,7 +114,7 @@ function MachineModal({ machine, onSave, onClose }) {
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(13,27,42,0.6)', backdropFilter: 'blur(4px)' }}
       onClick={handleBackdrop}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-slide-in">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-slide-in overflow-y-auto max-h-[90vh]">
         <div className="flex items-center justify-between px-6 py-5 border-b border-[#E2EEED]">
           <div>
             <h2 className="font-display font-700 text-[#1E3448] text-lg">
@@ -135,6 +132,7 @@ function MachineModal({ machine, onSave, onClose }) {
           </button>
         </div>
         <div className="px-6 py-5 space-y-4">
+          {/* Machine Name */}
           <div>
             <label className="block text-xs font-700 text-[#1E3448] uppercase tracking-widest mb-1.5">
               Machine Name *
@@ -152,68 +150,61 @@ function MachineModal({ machine, onSave, onClose }) {
             />
             {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
           </div>
+
+          {/* Location (free-text input) */}
           <div>
             <label className="block text-xs font-700 text-[#1E3448] uppercase tracking-widest mb-1.5">
-              Type
+              Location (Residence) *
             </label>
-            <div className="flex gap-2">
-              {['washer', 'dryer'].map(t => (
-                <button key={t} onClick={() => set('type', t)}
-                  className={`flex-1 text-sm font-medium py-2.5 rounded-xl border transition-all ${
-                    form.type === t
-                      ? 'bg-[#0ABAB5] text-white border-[#0ABAB5] shadow-sm'
-                      : 'border-[#E2EEED] text-[#7A96A0] hover:border-[#0ABAB5] hover:text-[#0ABAB5]'
-                  }`}>
-                  {t === 'washer' ? '🫧 Washer' : '💨 Dryer'}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-700 text-[#1E3448] uppercase tracking-widest mb-1.5">
-              Location *
-            </label>
-            <select
+            <input
               value={form.location}
               onChange={e => set('location', e.target.value)}
-              className={`w-full text-sm px-4 py-2.5 rounded-xl border outline-none transition-all appearance-none cursor-pointer ${
+              placeholder="e.g. Block A, Azania House…"
+              className={`w-full text-sm px-4 py-2.5 rounded-xl border outline-none transition-all ${
                 errors.location
-                  ? 'border-red-300 bg-red-50'
+                  ? 'border-red-300 bg-red-50 focus:border-red-400'
                   : 'border-[#E2EEED] bg-[#F0F7F7] focus:border-[#0ABAB5] focus:bg-white'
-              }`}>
-              {LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}
-            </select>
+              }`}
+            />
             {errors.location && <p className="text-xs text-red-500 mt-1">{errors.location}</p>}
           </div>
+
+          {/* Floor (number scroller: Ground = 0, then 1–50) */}
           <div>
             <label className="block text-xs font-700 text-[#1E3448] uppercase tracking-widest mb-1.5">
-              Status
+              Floor
             </label>
-            <div className="flex gap-2 flex-wrap">
-              {Object.entries(M_STATUS).map(([key, cfg]) => (
-                <button key={key} onClick={() => set('status', key)}
-                  className={`text-xs font-medium px-3 py-2 rounded-xl border transition-all ${
-                    form.status === key
-                      ? `${cfg.bg} ${cfg.text} border-transparent shadow-sm`
-                      : 'border-[#E2EEED] text-[#7A96A0] hover:border-[#0ABAB5]'
-                  }`}>
-                  <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5" style={{ background: cfg.dot }}/>
-                  {cfg.label}
-                </button>
-              ))}
-            </div>
+            <input
+              type="number"
+              min="0"
+              max="50"
+              value={form.floor === '' ? '' : form.floor}
+              onChange={e => set('floor', e.target.value)}
+              placeholder="0 = Ground floor"
+              className="w-full text-sm px-4 py-2.5 rounded-xl border border-[#E2EEED] bg-[#F0F7F7] focus:border-[#0ABAB5] focus:bg-white outline-none transition-all"
+            />
+            <p className="text-xs text-[#7A96A0] mt-1">0 = Ground floor · scroll or type up to 50</p>
           </div>
+
+          {/* Status — edit only */}
           {isEdit && (
             <div>
               <label className="block text-xs font-700 text-[#1E3448] uppercase tracking-widest mb-1.5">
-                Total Cycles
+                Status
               </label>
-              <input
-                type="number" min="0"
-                value={form.cycles}
-                onChange={e => set('cycles', e.target.value)}
-                className="w-full text-sm px-4 py-2.5 rounded-xl border border-[#E2EEED] bg-[#F0F7F7] focus:border-[#0ABAB5] focus:bg-white outline-none transition-all"
-              />
+              <div className="flex gap-2 flex-wrap">
+                {Object.entries(M_STATUS).map(([key, cfg]) => (
+                  <button key={key} onClick={() => set('status', key)}
+                    className={`text-xs font-medium px-3 py-2 rounded-xl border transition-all ${
+                      form.status === key
+                        ? `${cfg.bg} ${cfg.text} border-transparent shadow-sm`
+                        : 'border-[#E2EEED] text-[#7A96A0] hover:border-[#0ABAB5]'
+                    }`}>
+                    <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5" style={{ background: cfg.dot }}/>
+                    {cfg.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -295,15 +286,19 @@ function StatsSection({ stats }) {
   ]
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       {cards.map(({ label, value, sub, color, icon }) => (
-        <div key={label} className="bg-white rounded-2xl border border-[#E2EEED] p-5 animate-slide-in">
-          <div className="flex items-start justify-between mb-3">
-            <p className="text-xs font-medium text-[#7A96A0] uppercase tracking-widest">{label}</p>
-            <span className="text-xl">{icon}</span>
+        <div key={label} className="bg-white rounded-[28px] border border-[#E2EEED] p-6 shadow-sm animate-slide-in">
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7A96A0]">{label}</p>
+              <p className="font-display font-700 text-3xl mt-3" style={{ color }}>{value}</p>
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F0F7F7] text-xl">
+              {icon}
+            </div>
           </div>
-          <p className="font-display font-700 text-4xl leading-none" style={{ color }}>{value}</p>
-          {sub && <p className="text-xs text-[#7A96A0] mt-2">{sub}</p>}
+          {sub && <p className="text-sm text-[#7A96A0]">{sub}</p>}
         </div>
       ))}
     </div>
@@ -316,12 +311,31 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
   const [modal, setModal] = useState(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [blockFilter, setBlockFilter] = useState('All')
+  const [floorFilter, setFloorFilter] = useState('All')
+
+  // Derive unique locations & floors from live machine data (no hardcoding, separate DB fields)
+  const allBlocks = ['All', ...Array.from(new Set(machines.map(m => m.location).filter(Boolean))).sort()]
+  const floorsByLocMap = {}
+  machines.forEach(m => {
+    const loc = m.location || ''
+    const fl  = m.floor    || ''
+    if (loc) {
+      if (!floorsByLocMap[loc]) floorsByLocMap[loc] = new Set()
+      if (fl) floorsByLocMap[loc].add(fl)
+    }
+  })
+  const allFloors = blockFilter === 'All'
+    ? [...new Set(Object.values(floorsByLocMap).flatMap(s => [...s]))].sort()
+    : [...(floorsByLocMap[blockFilter] || [])].sort()
 
   const filtered = machines.filter(m => {
     const matchSearch = m.name.toLowerCase().includes(search.toLowerCase()) ||
-                        m.location.toLowerCase().includes(search.toLowerCase())
+                        (m.location || '').toLowerCase().includes(search.toLowerCase())
     const matchFilter = filter === 'all' || m.status === filter
-    return matchSearch && matchFilter
+    const matchBlock  = blockFilter === 'All' || (m.location || '').toLowerCase().includes(blockFilter.toLowerCase())
+    const matchFloor  = floorFilter === 'All' || String(m.floor) === String(floorFilter)
+    return matchSearch && matchFilter && matchBlock && matchFloor
   })
 
   async function refreshMachinesAndStats() {
@@ -330,12 +344,11 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
     const transformed = machinesData.machines.map(m => ({
       id: m.machine_id,
       name: m.machine_name,
-      location: m.location,
-      type: m.machine_name.toLowerCase().includes('dryer') ? 'dryer' : 'washer',
+      location: m.location || '',
+      floor: m.floor_label || m.floor || '',
       status: m.status,
       progress: m.status === 'in_use' ? 28 : 0,
       timeLeft: m.status === 'in_use' ? 22 : null,
-      cycles: m.capacity_cycles || 0,
     }))
     setMachines(transformed)
     if (refreshStats) await refreshStats()
@@ -348,8 +361,7 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
         const payload = {
           machine_name: data.name,
           location: data.location,
-          floor: 0,
-          capacity_cycles: data.cycles || 1,
+          floor: data.floor || '',
           status: data.status,
         }
         await fetch(`${apiUrl}/api/admin/machines`, {
@@ -361,7 +373,7 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
         const payload = {
           machine_name: data.name,
           location: data.location,
-          capacity_cycles: data.cycles || 1,
+          floor: data.floor || '',
           status: data.status,
         }
         await fetch(`${apiUrl}/api/admin/machines/${data.id}`, {
@@ -421,13 +433,13 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
   return (
     <>
       <section>
-        <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-4">
           <div>
-            <h2 className="font-display font-700 text-[#1E3448] text-lg">Machine Management</h2>
-            <p className="text-xs text-[#7A96A0] mt-0.5">{machines.length} machines total · {filtered.length} shown</p>
+            <h2 className="font-display font-700 text-[#1E3448] text-xl">Machine Management</h2>
+            <p className="text-sm text-[#7A96A0] mt-1">{machines.length} machines total · {filtered.length} shown</p>
           </div>
           <button onClick={openAdd}
-            className="flex items-center gap-2 text-sm font-medium text-white px-4 py-2 rounded-xl shadow-sm transition-all hover:opacity-90 active:scale-95"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-white px-5 py-3 rounded-full shadow-sm transition duration-200 hover:opacity-95 active:scale-[0.98]"
             style={{ background: TEAL }}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
               <path d="M7 1v12M1 7h12" stroke="white" strokeWidth="1.8" strokeLinecap="round"/>
@@ -436,33 +448,75 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
           </button>
         </div>
 
-        <div className="flex items-center gap-3 mb-4 flex-wrap">
-          <div className="relative flex-1 min-w-48">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7A96A0]" width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <div className="flex flex-col gap-3 mb-4">
+          {/* Search */}
+          <div className="relative">
+            <svg className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7A96A0]" width="14" height="14" viewBox="0 0 14 14" fill="none">
               <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.3"/>
               <path d="M9.5 9.5l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
             </svg>
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by name or location…"
-              className="w-full text-sm pl-9 pr-4 py-2 rounded-xl border border-[#E2EEED] bg-white focus:border-[#0ABAB5] outline-none transition-all"
+              placeholder="Search by name or location..."
+              className="w-full text-sm pl-11 pr-4 py-3 rounded-full border border-[#E2EEED] bg-[#F8FBFB] focus:border-[#0ABAB5] focus:bg-white outline-none transition-all"
             />
           </div>
-          <div className="flex gap-1 bg-[#F0F7F7] rounded-xl p-1">
-            {[
-              { key: 'all', label: 'All' },
-              { key: 'available', label: 'Available' },
-              { key: 'in_use', label: 'In Use' },
-              { key: 'maintenance', label: 'Maintenance' },
-            ].map(({ key, label }) => (
-              <button key={key} onClick={() => setFilter(key)}
-                className={`text-xs font-medium px-3 py-1.5 rounded-lg transition-all ${
-                  filter === key ? 'bg-[#0ABAB5] text-white shadow-sm' : 'text-[#7A96A0] hover:text-[#1E3448]'
-                }`}>
-                {label}
+
+          {/* Filter row */}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Status pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: 'all', label: 'All' },
+                { key: 'available', label: 'Available' },
+                { key: 'in_use', label: 'In Use' },
+                { key: 'maintenance', label: 'Maintenance' },
+              ].map(({ key, label }) => (
+                <button key={key} onClick={() => setFilter(key)}
+                  className={`text-xs font-medium px-3.5 py-2 rounded-full transition-all ${
+                    filter === key ? 'bg-[#0ABAB5] text-white shadow-sm' : 'text-[#7A96A0] bg-white border border-[#E2EEED] hover:border-[#0ABAB5] hover:text-[#0ABAB5]'
+                  }`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-4 w-px bg-[#E2EEED] hidden sm:block"/>
+
+            {/* Location text filter */}
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-700 uppercase tracking-widest text-[#7A96A0] whitespace-nowrap">Location</span>
+              <input
+                type="text"
+                value={blockFilter === 'All' ? '' : blockFilter}
+                onChange={e => { setBlockFilter(e.target.value || 'All'); setFloorFilter('All') }}
+                placeholder="Filter location…"
+                className="text-xs border border-[#E2EEED] bg-white rounded-xl px-3 py-2 text-[#1E3448] focus:outline-none focus:border-[#0ABAB5] w-36"
+              />
+            </div>
+
+            {/* Floor number filter */}
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-700 uppercase tracking-widest text-[#7A96A0] whitespace-nowrap">Floor</span>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                value={floorFilter === 'All' ? '' : floorFilter}
+                onChange={e => setFloorFilter(e.target.value === '' ? 'All' : e.target.value)}
+                placeholder="All"
+                className="text-xs border border-[#E2EEED] bg-white rounded-xl px-3 py-2 text-[#1E3448] focus:outline-none focus:border-[#0ABAB5] w-20"
+              />
+            </div>
+
+            {(blockFilter !== 'All' || floorFilter !== 'All' || filter !== 'all' || search) && (
+              <button
+                onClick={() => { setSearch(''); setFilter('all'); setBlockFilter('All'); setFloorFilter('All'); }}
+                className="text-xs text-[#0ABAB5] hover:underline ml-auto">
+                Clear all filters
               </button>
-            ))}
+            )}
           </div>
         </div>
 
@@ -470,7 +524,7 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
           <div className="bg-white rounded-2xl border border-[#E2EEED] py-16 text-center">
             <div className="text-4xl mb-3">🔍</div>
             <p className="text-sm text-[#7A96A0]">No machines match your search</p>
-            <button onClick={() => { setSearch(''); setFilter('all') }}
+            <button onClick={() => { setSearch(''); setFilter('all'); setBlockFilter('All'); setFloorFilter('All') }}
               className="mt-3 text-xs text-[#0ABAB5] hover:underline">
               Clear filters
             </button>
@@ -482,7 +536,7 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
               const isInUse = m.status === 'in_use'
               return (
                 <div key={m.id}
-                  className="bg-white rounded-2xl p-5 border hover:shadow-sm transition-shadow group"
+                  className="bg-white rounded-[28px] p-6 border border-transparent shadow-sm hover:shadow-md transition-shadow group"
                   style={{ borderColor: cfg.border }}>
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
@@ -493,7 +547,6 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
                       <div className="min-w-0">
                         <p className="font-display font-700 text-[#1E3448] text-sm">{m.name}</p>
                         <p className="text-xs text-[#7A96A0] mt-0.5">{m.location}</p>
-                        <p className="text-xs text-[#7A96A0] mt-0.5">{m.cycles} cycles total</p>
                         {isInUse && (
                           <div className="mt-2.5 w-44">
                             <div className="flex justify-between text-[10px] text-[#7A96A0] mb-1">
@@ -558,10 +611,10 @@ function MachinesSection({ machines, setMachines, showToast, apiUrl, refreshStat
       </section>
 
       {modal?.mode === 'add' && (
-        <MachineModal machine={null} onSave={handleSave} onClose={closeModal}/>
+        <MachineModal machine={null} onSave={handleSave} onClose={closeModal} apiUrl={apiUrl}/>
       )}
       {modal?.mode === 'edit' && (
-        <MachineModal machine={modal.machine} onSave={handleSave} onClose={closeModal}/>
+        <MachineModal machine={modal.machine} onSave={handleSave} onClose={closeModal} apiUrl={apiUrl}/>
       )}
       {modal?.mode === 'delete' && (
         <DeleteModal machine={modal.machine} onConfirm={handleDelete} onClose={closeModal}/>
@@ -787,6 +840,78 @@ function ChartSection({ chartData }) {
   )
 }
 
+// ─── Section: Recent Activity + Weekly Usage (admin-only) ────────────────────
+const ADMIN_ACTIVITY = [
+  { time: '11:02 AM', msg: 'Washer A2 started — Washing cycle',      type: 'info' },
+  { time: '10:48 AM', msg: 'Washer B1 entered Rinsing phase',        type: 'info' },
+  { time: '10:31 AM', msg: 'Washer B2 entered Spinning phase',       type: 'info' },
+  { time: '09:55 AM', msg: 'Machine C1 flagged for maintenance',     type: 'warn' },
+  { time: '09:12 AM', msg: 'Dryer B1 cycle completed successfully',  type: 'info' },
+  { time: '08:15 AM', msg: 'Washer A3 booking confirmed by student', type: 'info' },
+]
+
+const WEEKLY_DATA = [
+  { day: 'Mon', v: 68 }, { day: 'Tue', v: 82 }, { day: 'Wed', v: 45 },
+  { day: 'Thu', v: 91 }, { day: 'Fri', v: 76 }, { day: 'Sat', v: 55 }, { day: 'Sun', v: 38 },
+]
+
+function ActivityAndUsageSection() {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Recent Activity */}
+      <section className="bg-white rounded-2xl border border-[#E2EEED] p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-display font-700 text-[#1E3448]">Recent Activity</h2>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-[#22C55E]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse"/>Live
+          </span>
+        </div>
+        <div className="space-y-1">
+          {ADMIN_ACTIVITY.map((a, i) => (
+            <div key={i} className="flex gap-3">
+              <div className="flex flex-col items-center pt-0.5">
+                <div className={`w-2 h-2 rounded-full shrink-0 ${a.type === 'warn' ? 'bg-[#F59E0B]' : 'bg-[#0ABAB5]'}`}/>
+                {i < ADMIN_ACTIVITY.length - 1 && <div className="w-px flex-1 bg-[#E2EEED] my-1"/>}
+              </div>
+              <div className="pb-3">
+                <p className="text-sm text-[#1E3448]">{a.msg}</p>
+                <p className="text-xs text-[#7A96A0] mt-0.5">{a.time}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Weekly Machine Usage */}
+      <section className="bg-white rounded-2xl border border-[#E2EEED] p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="font-display font-700 text-[#1E3448]">Weekly Machine Usage</h2>
+            <p className="text-xs text-[#7A96A0] mt-0.5">IoT cycle data</p>
+          </div>
+          <span className="text-xs text-[#7A96A0] font-medium">
+            Peak: <strong className="text-[#0ABAB5]">Thu 91%</strong>
+          </span>
+        </div>
+        <div className="flex items-end gap-3 h-32">
+          {WEEKLY_DATA.map(({ day, v }) => (
+            <div key={day} className="flex-1 flex flex-col items-center gap-2">
+              <span className="text-[10px] text-[#7A96A0]">{v}%</span>
+              <div className="w-full rounded-t-lg overflow-hidden" style={{ height: `${v}%` }}>
+                <div className="w-full h-full rounded-t-lg"
+                  style={{ background: v > 80
+                    ? 'linear-gradient(to top,#0ABAB5,#22C55E)'
+                    : 'linear-gradient(to top,#0ABAB5,#5CD8D4)' }}/>
+              </div>
+              <span className="text-xs font-medium text-[#7A96A0]">{day}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
 // ─── Main export ──────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const { getToken } = useAuth()
@@ -837,14 +962,13 @@ export default function AdminDashboard() {
       if (machinesRes.ok) {
         const data = await machinesRes.json()
         setMachines(data.machines.map(m => ({
-          id: m.machine_id,
-          name: m.machine_name,
-          location: m.location,
-          type: m.machine_name.toLowerCase().includes('dryer') ? 'dryer' : 'washer',
-          status: m.status,
+          id:       m.machine_id,
+          name:     m.machine_name,
+          location: m.location || '',
+          floor:    m.floor_label || m.floor || '',
+          status:   m.status,
           progress: m.status === 'in_use' ? 28 : 0,
           timeLeft: m.status === 'in_use' ? 22 : null,
-          cycles: m.capacity_cycles || 0,
         })))
       }
     } catch (err) {
@@ -870,25 +994,29 @@ export default function AdminDashboard() {
   const inUse = machines.filter(m => m.status === 'in_use').length
 
   return (
-    <div>
-      <div style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${SLATE} 100%)` }} className="text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex items-start justify-between flex-wrap gap-4">
-            <div>
-              <p className="text-[#5CD8D4] text-xs font-700 uppercase tracking-widest mb-1">Admin Console</p>
-              <h1 className="font-display font-700 text-3xl">Overview</h1>
-              <p className="text-white/50 text-sm mt-1">Stats · Machines · Bookings · Analytics</p>
+    <div className="font-sans">
+      <div className="relative overflow-hidden text-white">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(10,186,181,0.22),transparent_32%)]" />
+        <div className="relative" style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${SLATE} 100%)` }}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="max-w-2xl">
+                <p className="text-[#5CD8D4] text-xs font-700 uppercase tracking-widest mb-2">Overview</p>
+                <h1 className="font-display font-700 text-4xl sm:text-5xl">Admin Dashboard</h1>
+                <p className="text-white/70 text-sm sm:text-base mt-3">Overview · Analytics</p>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
               {[
                 { v: machines.filter(m => m.status === 'available').length,   l: 'Available',   c: GREEN },
                 { v: inUse,                                                    l: 'In Use',      c: TEAL  },
                 { v: machines.filter(m => m.status === 'maintenance').length, l: 'Maintenance', c: AMBER },
               ].map(({ v, l, c }) => (
-                <div key={l} className="flex items-center gap-2 px-3 py-1.5 rounded-lg"
-                  style={{ background: `${c}18`, border: `1px solid ${c}30` }}>
-                  <span className="w-2 h-2 rounded-full" style={{ background: c }}/>
-                  <span className="text-sm font-medium" style={{ color: c }}>{v} {l}</span>
+                <div key={l} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium"
+                  style={{ background: `${c}18`, color: c, border: `1px solid ${c}30` }}>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }}/>
+                  {v} {l}
                 </div>
               ))}
             </div>
@@ -913,6 +1041,7 @@ export default function AdminDashboard() {
           apiUrl={apiUrl}
           refreshStats={refreshStats}
         />
+        <ActivityAndUsageSection/>
       </div>
 
       {toast && <Toast message={toast.msg} type={toast.type} onDone={() => setToast(null)}/>}
